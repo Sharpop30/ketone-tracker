@@ -1,0 +1,507 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Ketone Measurements — 14-Day Journal</title>
+  <style>
+    :root{
+      --bg:#0f172a;           /* slate-900 */
+      --card:#111827;         /* gray-900 */
+      --ink:#e5e7eb;          /* gray-200 */
+      --muted:#94a3b8;        /* slate-400 */
+      --accent:#38bdf8;       /* sky-400 */
+      --accent-2:#22c55e;     /* green-500 */
+      --warn:#f59e0b;         /* amber-500 */
+      --danger:#ef4444;       /* red-500 */
+      --line:#1f2937;         /* gray-800 */
+    }
+    html,body{background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,"Apple Color Emoji","Segoe UI Emoji";margin:0}
+    *{box-sizing:border-box}
+    a{color:var(--accent)}
+    header{
+      position:sticky;top:0;z-index:10;
+      background:#0b1227cc; backdrop-filter: blur(6px);
+      border-bottom:1px solid var(--line)
+    }
+    .wrap{max-width:1000px;margin:auto;padding:16px}
+    h1{font-size:1.25rem;margin:0 0 6px 0}
+    .sub{color:var(--muted);font-size:.95rem}
+    .toolbar{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;align-items:end}
+    .toolbar > *{flex:0 0 auto}
+    .btn{
+      background:var(--card);border:1px solid var(--line);color:var(--ink);
+      padding:10px 14px;border-radius:10px;font-weight:600;cursor:pointer
+    }
+    .btn:hover{border-color:#334155}
+    .btn--accent{background:linear-gradient(135deg,var(--accent),#3b82f6);color:#001b2a;border:none}
+    .btn--danger{background:linear-gradient(135deg,var(--danger),#f97316);color:#1b0a0a;border:none}
+    .btn--ghost{background:transparent;border:1px dashed var(--line);color:var(--muted)}
+    .grid{
+      display:grid;gap:12px;margin-top:16px
+    }
+    @media (min-width:760px){ .grid{grid-template-columns: 1fr 1fr}}
+    .card{
+      background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px
+    }
+    .card h3{margin:0 0 8px 0;font-size:1.05rem}
+    .row{display:grid;grid-template-columns: 1fr 1fr; gap:10px}
+    .row-3{display:grid;grid-template-columns: 1fr 1fr 1fr; gap:10px}
+    label{display:block;font-size:.9rem;color:var(--muted);margin-bottom:4px}
+    input[type="number"],input[type="time"],input[type="date"],textarea,select{
+      width:100%;background:#0b1220;color:var(--ink);border:1px solid var(--line);border-radius:10px;
+      padding:10px;font-size:1rem;appearance:none
+    }
+    input[type="number"]{text-align:center}
+    textarea{min-height:64px;resize:vertical}
+    .tiny{font-size:.85rem;color:var(--muted)}
+    .day-head{
+      display:flex;justify-content:space-between;align-items:center;margin-bottom:8px
+    }
+    .chip{
+      border:1px solid var(--line);border-radius:999px;padding:6px 10px;font-size:.8rem;color:var(--muted)
+    }
+    .meter{
+      height:8px;border-radius:999px;background:#0b1220;border:1px solid var(--line);overflow:hidden
+    }
+    .meter > i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),var(--accent-2));width:0%}
+    canvas{width:100%;height:280px;background:#0b1220;border:1px solid var(--line);border-radius:14px}
+    .footnote{color:var(--muted);font-size:.85rem;margin-top:12px}
+    .hidden{display:none}
+    .section-title{margin:24px 0 8px 0;font-size:1.05rem;color:var(--muted)}
+    .pill{display:inline-block;padding:6px 10px;border-radius:999px;background:#0b1220;border:1px solid var(--line);color:var(--muted);font-size:.85rem}
+    .ok{color:var(--accent-2)}
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <h1>Ketone Measurements — 14-Day Journal</h1>
+      <div class="sub">3 readings per day: Morning 06:30 • Before lunch (manual) • +90 min after lunch (auto)</div>
+      <div class="toolbar" role="group" aria-label="Actions">
+        <div>
+          <label for="startDate"><span class="pill">Start date</span></label>
+          <input id="startDate" type="date" />
+          <span id="lockHint" class="tiny"></span>
+        </div>
+        <button id="exportCsvBtn" class="btn btn--accent">Export CSV</button>
+        <button id="backupBtn" class="btn">Backup JSON</button>
+        <label class="btn btn--ghost" for="restoreFile">Restore from backup</label>
+        <input id="restoreFile" type="file" accept="application/json" class="hidden" />
+        <button id="resetBtn" class="btn btn--danger">Reset all</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="card">
+      <h3>Trend chart (mmol/L)</h3>
+      <canvas id="chart" width="1000" height="300"></canvas>
+      <div class="footnote">The chart plots all non-empty readings across the 14-day period.</div>
+    </section>
+
+    <div class="section-title">Days &amp; Measurements</div>
+    <section id="days" class="grid"></section>
+
+    <div class="footnote">
+      Local-only autosave via <code>localStorage</code>. Nothing is sent anywhere. You can change the start date
+      until the first data is entered; after that it locks (reset to start over).
+    </div>
+  </main>
+
+  <template id="dayTpl">
+    <div class="card day">
+      <div class="day-head">
+        <div>
+          <div class="pill day-title"></div>
+          <div class="tiny">Timezone: Asia/Jerusalem</div>
+        </div>
+        <div class="chip"><span class="done-count">0</span>/3 completed</div>
+      </div>
+
+      <div class="row-3" style="margin-bottom:10px">
+        <div>
+          <label>Lunch time</label>
+          <input type="time" class="lunch-time" />
+          <div class="tiny">Used to calculate the +90 min reading time</div>
+        </div>
+        <div>
+          <label>Before-lunch reading — time</label>
+          <input type="time" class="pre-time" />
+        </div>
+        <div>
+          <label>+90 min after lunch — time (auto)</label>
+          <input type="time" class="post-time" disabled />
+        </div>
+      </div>
+
+      <div class="row-3">
+        <div class="measure m-morning">
+          <label>Morning (06:30) — mmol/L</label>
+          <input type="number" inputmode="decimal" step="0.1" class="val-morning" placeholder="e.g., 1.5" />
+          <label style="margin-top:6px">Notes</label>
+          <textarea class="note-morning" placeholder="Optional"></textarea>
+        </div>
+
+        <div class="measure m-pre">
+          <label>Before lunch — mmol/L</label>
+          <input type="number" inputmode="decimal" step="0.1" class="val-pre" placeholder="e.g., 0.8" />
+          <label style="margin-top:6px">Notes</label>
+          <textarea class="note-pre" placeholder="Optional"></textarea>
+        </div>
+
+        <div class="measure m-post">
+          <label>+90 min after lunch — mmol/L</label>
+          <input type="number" inputmode="decimal" step="0.1" class="val-post" placeholder="e.g., 1.2" />
+          <label style="margin-top:6px">Notes</label>
+          <textarea class="note-post" placeholder="Optional"></textarea>
+        </div>
+      </div>
+
+      <div style="margin-top:10px">
+        <div class="meter"><i></i></div>
+      </div>
+    </div>
+  </template>
+
+  <script>
+    /************ Utilities: timezone-safe "tomorrow" for Asia/Jerusalem ************/
+    const TZ = 'Asia/Jerusalem';
+    const fmtDateInput = (date) => {
+      // to YYYY-MM-DD in TZ
+      const z = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year:'numeric', month:'2-digit', day:'2-digit' }).format(date);
+      return z; // en-CA yields YYYY-MM-DD
+    };
+    const parseDateInput = (yyyy_mm_dd) => {
+      const [y,m,d] = yyyy_mm_dd.split('-').map(Number);
+      return new Date(Date.UTC(y, m-1, d)); // anchor at UTC midnight
+    };
+    const addDaysUTC = (dateUTC, days) => new Date(dateUTC.getTime() + days*86400000);
+
+    const tomorrowInTZ = () => {
+      const now = new Date();
+      const parts = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year:'numeric', month:'2-digit', day:'2-digit' })
+        .formatToParts(now)
+        .reduce((acc,p)=>{acc[p.type]=p.value;return acc;}, {});
+      const yyyy_mm_dd = `${parts.year}-${parts.month}-${parts.day}`;
+      const baseUTC = parseDateInput(yyyy_mm_dd);
+      const tomorrowUTC = addDaysUTC(baseUTC, 1);
+      return fmtDateInput(tomorrowUTC);
+    };
+
+    /************ State & Persistence ************/
+    const STORAGE_KEY = 'ketone14.state.v2.en.ltr';
+    const state = {
+      startDate: null,      // 'YYYY-MM-DD'
+      days: []              // 14 entries
+      // each day: { lunchTime:'HH:MM'|'', preTime:'HH:MM'|'', postTime:'HH:MM'|'',
+      //   morning:{val:'',note:''}, pre:{val:'',note:''}, post:{val:'',note:''} }
+    };
+    const clone = (x)=>JSON.parse(JSON.stringify(x));
+    const hasAnyData = (s) => {
+      if (!s.days?.length) return false;
+      return s.days.some(d =>
+        d.lunchTime || d.preTime || d.postTime ||
+        d.morning.val || d.pre.val || d.post.val ||
+        d.morning.note || d.pre.note || d.post.note
+      );
+    };
+    const save = () => {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    };
+    const load = () => {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return;
+      try {
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.startDate && Array.isArray(parsed.days) && parsed.days.length===14){
+          state.startDate = parsed.startDate;
+          state.days = parsed.days;
+        }
+      } catch(e){ console.warn('load failed', e); }
+    };
+
+    /************ Initialize default 14-day plan ************/
+    const initDays = () => {
+      state.days = Array.from({length:14}, ()=>({
+        lunchTime:'', preTime:'', postTime:'',
+        morning:{val:'',note:''},
+        pre:{val:'',note:''},
+        post:{val:'',note:''},
+      }));
+    };
+
+    /************ Render ************/
+    const daysHost = document.getElementById('days');
+    const dayTpl = document.getElementById('dayTpl');
+
+    const render = () => {
+      // header controls
+      const startDateInput = document.getElementById('startDate');
+      startDateInput.value = state.startDate || tomorrowInTZ();
+      const locked = hasAnyData(state);
+      startDateInput.disabled = locked;
+      document.getElementById('lockHint').textContent = locked ? 'Start date is locked after first entry. To change, reset all.' : 'You can adjust it until first entry.';
+
+      // days grid
+      daysHost.innerHTML = '';
+      const baseUTC = parseDateInput(state.startDate || startDateInput.value);
+      state.startDate = state.startDate || startDateInput.value;
+
+      const dateFmt = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, weekday:'long', day:'2-digit', month:'2-digit' });
+
+      state.days.forEach((d, idx) => {
+        const node = dayTpl.content.firstElementChild.cloneNode(true);
+        const dayDateUTC = addDaysUTC(baseUTC, idx);
+        const label = dateFmt.format(dayDateUTC);
+        node.querySelector('.day-title').textContent = label;
+
+        // refs
+        const lunchTimeEl = node.querySelector('.lunch-time');
+        const preTimeEl   = node.querySelector('.pre-time');
+        const postTimeEl  = node.querySelector('.post-time');
+
+        const valMorning  = node.querySelector('.val-morning');
+        const noteMorning = node.querySelector('.note-morning');
+        const valPre      = node.querySelector('.val-pre');
+        const notePre     = node.querySelector('.note-pre');
+        const valPost     = node.querySelector('.val-post');
+        const notePost    = node.querySelector('.note-post');
+
+        // set values
+        lunchTimeEl.value = d.lunchTime || '';
+        preTimeEl.value   = d.preTime || '';
+        postTimeEl.value  = d.postTime || '';
+
+        valMorning.value  = d.morning.val;
+        noteMorning.value = d.morning.note;
+        valPre.value      = d.pre.val;
+        notePre.value     = d.pre.note;
+        valPost.value     = d.post.val;
+        notePost.value    = d.post.note;
+
+        // compute +90 post time from lunchTime
+        const computePost = () => {
+          if (!lunchTimeEl.value){ postTimeEl.value=''; d.postTime=''; return; }
+          const [hh,mm] = lunchTimeEl.value.split(':').map(Number);
+          let mins = hh*60 + mm + 90;
+          mins = (mins + 24*60) % (24*60);
+          const hh2 = Math.floor(mins/60).toString().padStart(2,'0');
+          const mm2 = (mins%60).toString().padStart(2,'0');
+          postTimeEl.value = `${hh2}:${mm2}`;
+          d.postTime = postTimeEl.value;
+        };
+        computePost();
+
+        // listeners (save-on-input)
+        const onChange = () => { save(); drawChart(); refreshDayCompletion(node, d); };
+        lunchTimeEl.addEventListener('input', ()=>{ d.lunchTime = lunchTimeEl.value; computePost(); onChange(); });
+        preTimeEl.addEventListener('input',   ()=>{ d.preTime   = preTimeEl.value; onChange(); });
+
+        valMorning.addEventListener('input', ()=>{ d.morning.val = valMorning.value; onChange(); });
+        noteMorning.addEventListener('input',()=>{ d.morning.note = noteMorning.value; onChange(); });
+
+        valPre.addEventListener('input', ()=>{ d.pre.val = valPre.value; onChange(); });
+        notePre.addEventListener('input',()=>{ d.pre.note = notePre.value; onChange(); });
+
+        valPost.addEventListener('input', ()=>{ d.post.val = valPost.value; onChange(); });
+        notePost.addEventListener('input',()=>{ d.post.note = notePost.value; onChange(); });
+
+        refreshDayCompletion(node, d);
+        daysHost.appendChild(node);
+      });
+
+      save();
+      drawChart();
+    };
+
+    const refreshDayCompletion = (node, d) => {
+      const filled = [d.morning.val, d.pre.val, d.post.val].filter(x => x!=='' && x!=null).length;
+      node.querySelector('.done-count').textContent = filled.toString();
+      const pct = (filled/3)*100;
+      node.querySelector('.meter > i').style.width = pct + '%';
+    };
+
+    /************ Chart (vanilla canvas, no libs) ************/
+    const drawChart = () => {
+      const cvs = document.getElementById('chart');
+      const ctx = cvs.getContext('2d');
+      // clear
+      ctx.clearRect(0,0,cvs.width,cvs.height);
+      // gather points: order within each day — morning, pre, post
+      const points = [];
+      state.days.forEach((d, dayIdx) => {
+        [['morning','06:30'],['pre',d.preTime||'--:--'],['post',d.postTime||'--:--']].forEach((slot, i) => {
+          const key = slot[0];
+          const val = d[key].val;
+          if (val !== '' && !isNaN(Number(val))){
+            points.push({ x: dayIdx*3 + i, y: Number(val), label:`Day ${dayIdx+1} • ${slot[0]}` });
+          }
+        });
+      });
+
+      // axes
+      const padL=50, padR=16, padT=12, padB=28;
+      const W=cvs.width, H=cvs.height, plotW=W-padL-padR, plotH=H-padT-padB;
+      ctx.strokeStyle = '#1f2937'; ctx.lineWidth=1;
+      ctx.strokeRect(padL, padT, plotW, plotH);
+
+      // y scale: auto from data or default 0..4
+      let yMin = Math.min(0, ...points.map(p=>p.y));
+      let yMax = Math.max(4, ...points.map(p=>p.y));
+      if (yMax===yMin) { yMax = yMin+1; }
+      const yToPx = y => padT + (1-(y - yMin)/(yMax - yMin)) * plotH;
+
+      // grid lines (5)
+      ctx.strokeStyle = '#223047';
+      ctx.lineWidth=1;
+      ctx.beginPath();
+      for(let i=0;i<=5;i++){
+        const y = padT + (i/5)*plotH;
+        ctx.moveTo(padL, y); ctx.lineTo(W-padR, y);
+      }
+      ctx.stroke();
+
+      // y ticks
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '12px system-ui';
+      for(let i=0;i<=5;i++){
+        const yVal = yMin + (1 - i/5)*(yMax - yMin);
+        const y = padT + (i/5)*plotH;
+        ctx.fillText(yVal.toFixed(1), 8, y+4);
+      }
+
+      // x labels (days)
+      ctx.fillStyle = '#94a3b8';
+      ctx.textAlign='center';
+      ctx.font = '12px system-ui';
+      for(let d=0; d<14; d++){
+        const x = padL + ( (d*3 + 1.0) / (14*3-1) ) * plotW;
+        ctx.fillText((d+1).toString(), x, H-8);
+      }
+
+      // line + points
+      if (points.length){
+        // sort by x
+        points.sort((a,b)=>a.x-b.x);
+        // line
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        points.forEach((p, i)=>{
+          const x = padL + (p.x/(14*3-1))*plotW;
+          const y = yToPx(p.y);
+          if (i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+        });
+        ctx.stroke();
+        // points
+        ctx.fillStyle = '#22c55e';
+        points.forEach(p=>{
+          const x = padL + (p.x/(14*3-1))*plotW;
+          const y = yToPx(p.y);
+          ctx.beginPath(); ctx.arc(x,y,3,0,Math.PI*2); ctx.fill();
+        });
+      }
+
+      // caption
+      ctx.fillStyle = '#94a3b8';
+      ctx.textAlign='right';
+      ctx.fillText('Order per day: morning, before lunch, +90 min after lunch (non-empty only).', W-8, 14);
+    };
+
+    /************ CSV Export ************/
+    const toCSV = () => {
+      const rows = [];
+      rows.push(['date','slot','time','value_mmol_L','note']);
+      const baseUTC = parseDateInput(state.startDate);
+      const dateFmt = new Intl.DateTimeFormat('en-CA',{ timeZone:TZ, year:'numeric',month:'2-digit',day:'2-digit' });
+
+      state.days.forEach((d, idx)=>{
+        const dateStr = dateFmt.format(addDaysUTC(baseUTC, idx)); // YYYY-MM-DD
+        const pushRow = (slot, time, v, note) => {
+          rows.push([dateStr, slot, time || '', v ?? '', (note||'').replace(/\r?\n/g,' ')]);
+        };
+        // morning fixed 06:30
+        pushRow('morning','06:30', d.morning.val, d.morning.note);
+        pushRow('pre', d.preTime, d.pre.val, d.pre.note);
+        pushRow('post', d.postTime, d.post.val, d.post.note);
+      });
+
+      return rows.map(r => r.map(cell=>{
+        const s = String(cell ?? '');
+        if (/[",\n]/.test(s)) return `"${s.replace(/"/g,'""')}"`;
+        return s;
+      }).join(',')).join('\n');
+    };
+
+    const download = (filename, mime, content) => {
+      const blob = new Blob([content], {type:mime});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = filename; document.body.appendChild(a); a.click();
+      setTimeout(()=>{URL.revokeObjectURL(url); a.remove();}, 0);
+    };
+
+    /************ Backup / Restore ************/
+    const toBackupJSON = () => JSON.stringify({version:2, tz:TZ, state:clone(state)}, null, 2);
+    const fromBackupJSON = (text) => {
+      const data = JSON.parse(text);
+      if (!data || !data.state || !data.state.days || data.state.days.length!==14) throw new Error('Invalid file');
+      state.startDate = data.state.startDate || tomorrowInTZ();
+      state.days = data.state.days;
+    };
+
+    /************ Event wiring ************/
+    document.getElementById('exportCsvBtn').addEventListener('click', ()=>{
+      download(`ketone-14days.csv`, 'text/csv;charset=utf-8', toCSV());
+    });
+
+    document.getElementById('backupBtn').addEventListener('click', ()=>{
+      download(`ketone-14days-backup.json`, 'application/json;charset=utf-8', toBackupJSON());
+    });
+
+    document.getElementById('restoreFile').addEventListener('change', (e)=>{
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try{
+          fromBackupJSON(String(reader.result));
+          save(); render();
+          alert('Restore completed');
+        }catch(err){
+          alert('Restore failed: ' + err.message);
+        }
+        e.target.value = '';
+      };
+      reader.readAsText(file, 'utf-8');
+    });
+
+    document.getElementById('resetBtn').addEventListener('click', ()=>{
+      if (!confirm('Erase all data and start over?')) return;
+      if (!confirm('Second confirmation: all readings will be deleted.')) return;
+      localStorage.removeItem(STORAGE_KEY);
+      state.startDate = tomorrowInTZ();
+      initDays(); save(); render();
+    });
+
+    document.getElementById('startDate').addEventListener('change', (e)=>{
+      if (hasAnyData(state)){
+        alert('Start date cannot be changed after data entry. Reset if needed.');
+        document.getElementById('startDate').value = state.startDate;
+        return;
+      }
+      state.startDate = e.target.value || tomorrowInTZ();
+      save(); render();
+    });
+
+    /************ Boot ************/
+    (()=>{
+      load();
+      if (!state.startDate){ state.startDate = tomorrowInTZ(); }
+      if (!state.days?.length){ initDays(); }
+      render();
+    })();
+  </script>
+</body>
+</html>
